@@ -1,0 +1,673 @@
+import type { ConversationPlan, DialogueNode } from "./types.ts";
+
+const SAMPLE_NODES: DialogueNode[] = [
+  // =========================================================================
+  // LEVEL 1 (Root - Me)
+  // =========================================================================
+  {
+    id: "n1",
+    parentId: null,
+    level: 1,
+    speaker: "me",
+    label: "Anchor 15% reset around reliability",
+    line: "Thanks for making time today. Before we look at next quarter's paperwork, I want to propose renewing our retainer at $6,900/month—a 15% reset—paired with a dedicated 48-hour SLA on ops releases and a clear boundary on ad-hoc side projects.",
+    reason:
+      "Sets a clear rate and scope baseline early while tying the increase to predictable delivery.",
+    tacticId: "anchor",
+    likelihood: "likely",
+    childrenIds: ["n2-cost", "n2-scope", "n2-timing"],
+  },
+
+  // =========================================================================
+  // LEVEL 2 (Them - 3 Expected Objections)
+  // =========================================================================
+  {
+    id: "n2-cost",
+    parentId: "n1",
+    level: 2,
+    speaker: "them",
+    label: "Budget freeze blocks 15% jump",
+    line: "A 15% jump is tough right now. Finance just tightened our Q2 vendor budgets, and I was actually hoping to keep our monthly spend flat at $6,000.",
+    reason:
+      "Tests whether you will fold immediately on price under general budget pressure.",
+    tacticId: "cost-pushback",
+    likelihood: "likely",
+    sourceObjectionId: "obj-1",
+    childrenIds: ["n3-cost-reframe", "n3-cost-contrast"],
+  },
+  {
+    id: "n2-scope",
+    parentId: "n1",
+    level: 2,
+    speaker: "them",
+    label: "Keep ad-hoc requests included",
+    line: "We rely on those quick unscheduled asks when leadership changes priorities mid-sprint. Putting a hard wall around ad-hoc work feels like we are paying more for less flexibility.",
+    reason:
+      "Pushes to keep unlimited flexibility without adjusting fees or trade-offs.",
+    tacticId: "scope-stretch",
+    likelihood: "likely",
+    sourceObjectionId: "obj-2",
+    childrenIds: ["n3-scope-ack", "n3-scope-takeaway"],
+  },
+  {
+    id: "n2-timing",
+    parentId: "n1",
+    level: 2,
+    speaker: "them",
+    label: "Defer renewal until mid-quarter",
+    line: "Can we hold off on locking in a new rate until mid-quarter once our board review wraps up? We could just extend month-to-month at the old rate for now.",
+    reason:
+      "Delays commitment while locking you into the old rate without a firm decision date.",
+    tacticId: "timing-stall",
+    likelihood: "unlikely",
+    sourceObjectionId: "obj-3",
+    childrenIds: ["n3-timing-mirror", "n3-timing-evidence"],
+  },
+
+  // =========================================================================
+  // LEVEL 3 (Me - 6 Responses, 2 per Level 2 Branch)
+  // =========================================================================
+  {
+    id: "n3-cost-reframe",
+    parentId: "n2-cost",
+    level: 3,
+    speaker: "me",
+    label: "Reframe around avoided downtime",
+    line: "I hear the pressure from Finance—flat budgets are real. What this $900 difference actually covers is cutting your release bottlenecks in half, which saved your team roughly 18 engineering hours a month last quarter.",
+    reason:
+      "Shifts focus from the monthly fee delta to measurable internal hours already saved.",
+    tacticId: "reframe",
+    likelihood: "likely",
+    childrenIds: ["n4-cr-proof", "n4-cr-finance"],
+  },
+  {
+    id: "n3-cost-contrast",
+    parentId: "n2-cost",
+    level: 3,
+    speaker: "me",
+    label: "Offer two structured tiers",
+    line: "If $6,000 is a hard ceiling this quarter, we can keep that rate by moving to a 10-hour core ops tier without weekend on-call, or keep the full 48-hour SLA and priority queue at $6,900.",
+    reason:
+      "Protects rate integrity by tying any lower price to a visible scope adjustment.",
+    tacticId: "contrast-frame",
+    likelihood: "likely",
+    childrenIds: ["n4-cc-full", "n4-cc-lean"],
+  },
+  {
+    id: "n3-scope-ack",
+    parentId: "n2-scope",
+    level: 3,
+    speaker: "me",
+    label: "Acknowledge agility, pivot to swap rule",
+    line: "That mid-sprint agility is exactly why we work well together, and I want to keep it. Instead of blocking urgent asks, we can include a simple swap rule: an urgent request trades spots with a queued item of equal size.",
+    reason:
+      "Validates their need for speed while preventing silent scope creep.",
+    tacticId: "acknowledge-and-pivot",
+    likelihood: "likely",
+    childrenIds: ["n4-sa-exec", "n4-sa-volume"],
+  },
+  {
+    id: "n3-scope-takeaway",
+    parentId: "n2-scope",
+    level: 3,
+    speaker: "me",
+    label: "Clarify trade-off on unbilled extras",
+    line: "Last quarter, ad-hoc asks added 14 extra hours a month on top of our planned roadmap. If we keep unlimited side requests inside the flat retainer, I would have to drop the weekly architecture review to stay sustainable.",
+    reason:
+      "Makes the hidden cost of unbilled extras concrete without sounding adversarial.",
+    tacticId: "take-away",
+    likelihood: "unlikely",
+    childrenIds: ["n4-st-cap", "n4-st-risk"],
+  },
+  {
+    id: "n3-timing-mirror",
+    parentId: "n2-timing",
+    level: 3,
+    speaker: "me",
+    label: "Mirror & label board uncertainty",
+    line: "It sounds like committing to a higher run-rate before the board review feels exposed if priorities shift afterward. Is the hesitation mostly about the quarterly lock-in, or the rate itself?",
+    reason:
+      "Surfaces whether the real blocker is timing risk, approval, or budget.",
+    tacticId: "mirror-and-label",
+    likelihood: "likely",
+    childrenIds: ["n4-tm-board", "n4-tm-budget"],
+  },
+  {
+    id: "n3-timing-evidence",
+    parentId: "n2-timing",
+    level: 3,
+    speaker: "me",
+    label: "Show Q2 capacity booking reality",
+    line: "I want to be transparent: I allocate dedicated capacity a quarter ahead, and two other clients are already booking Q2 sprint blocks this week. Month-to-month means I cannot guarantee the 48-hour turnaround during your board crunch.",
+    reason:
+      "Uses real capacity constraints to show the cost of waiting without artificial urgency.",
+    tacticId: "evidence",
+    likelihood: "unlikely",
+    childrenIds: ["n4-te-bridge", "n4-te-pause"],
+  },
+
+  // =========================================================================
+  // LEVEL 4 (Them - 12 Responses, 2 per Level 3 Branch)
+  // =========================================================================
+  {
+    id: "n4-cr-proof",
+    parentId: "n3-cost-reframe",
+    level: 4,
+    speaker: "them",
+    label: "Ask for metrics CFO can read",
+    line: "That engineering-hours point helps, honestly. If you can put two or three concrete before-and-after numbers in a short summary, I might be able to defend the $6,900 line.",
+    reason:
+      "Signals openness to the rate if you equip them for internal sign-off.",
+    tacticId: "conditional-interest",
+    likelihood: "likely",
+    childrenIds: ["n5-crp-evidence", "n5-crp-trial"],
+  },
+  {
+    id: "n4-cr-finance",
+    parentId: "n3-cost-reframe",
+    level: 4,
+    speaker: "them",
+    label: "Finance still caps Q2 increases",
+    line: "Even with the time savings, our CFO issued a blanket rule: zero vendor rate increases over 5% in Q2 without VP-level exception.",
+    reason:
+      "Cites an external policy ceiling that makes a straight 15% bump politically hard.",
+    tacticId: "authority-defer",
+    likelihood: "likely",
+    childrenIds: ["n5-crf-concession", "n5-crf-contrast"],
+  },
+  {
+    id: "n4-cc-full",
+    parentId: "n3-cost-contrast",
+    level: 4,
+    speaker: "them",
+    label: "Prefer full SLA if billing splits",
+    line: "We definitely need the 48-hour SLA—losing priority response would hurt us during our May launch. Could we keep the full tier if we bill monthly instead of quarterly upfront?",
+    reason:
+      "Chooses the target tier while asking for a cash-flow accommodation.",
+    tacticId: "conditional-interest",
+    likelihood: "likely",
+    childrenIds: ["n5-ccf-concession", "n5-ccf-trial"],
+  },
+  {
+    id: "n4-cc-lean",
+    parentId: "n3-cost-contrast",
+    level: 4,
+    speaker: "them",
+    label: "Lean tier feels too stripped down",
+    line: "Honestly, the 10-hour lean tier feels too thin for what we have coming up, yet $6,900 still stretches our budget by $900.",
+    reason:
+      "Rejects the reduced tier while staying stuck on the original budget cap.",
+    tacticId: "risk-aversion",
+    likelihood: "unlikely",
+    childrenIds: ["n5-ccl-reframe", "n5-ccl-walk"],
+  },
+  {
+    id: "n4-sa-exec",
+    parentId: "n3-scope-ack",
+    level: 4,
+    speaker: "them",
+    label: "Worry swap rule slows exec asks",
+    line: "A swap rule makes sense on paper, though when our CEO drops an urgent request on Thursday, I do not want to spend half a day negotiating what gets bumped.",
+    reason:
+      "Fears operational friction when senior leaders demand fast answers.",
+    tacticId: "risk-aversion",
+    likelihood: "likely",
+    childrenIds: ["n5-sae-concession", "n5-sae-trial"],
+  },
+  {
+    id: "n4-sa-volume",
+    parentId: "n3-scope-ack",
+    level: 4,
+    speaker: "them",
+    label: "Ask for small monthly buffer",
+    line: "What if we keep the swap rule for big features, and include a small 3-hour monthly buffer for quick executive asks so nobody has to track every 20-minute favor?",
+    reason:
+      "Meets you halfway while protecting frictionless handling of small requests.",
+    tacticId: "conditional-interest",
+    likelihood: "likely",
+    childrenIds: ["n5-sav-trial", "n5-sav-concession"],
+  },
+  {
+    id: "n4-st-cap",
+    parentId: "n3-scope-takeaway",
+    level: 4,
+    speaker: "them",
+    label: "Keep architecture review, cap extras",
+    line: "Losing the architecture review would be a mistake—that caught two costly scaling bugs last month. What if we cap ad-hoc asks at four hours and bill anything above at an hourly rate?",
+    reason:
+      "Recognizes the value of your core work and proposes a bounded overflow model.",
+    tacticId: "conditional-interest",
+    likelihood: "likely",
+    childrenIds: ["n5-stc-trial", "n5-stc-evidence"],
+  },
+  {
+    id: "n4-st-risk",
+    parentId: "n3-scope-takeaway",
+    level: 4,
+    speaker: "them",
+    label: "Push back on hourly overflow",
+    line: "Finance hates variable hourly overages because they mess up monthly forecasting. We need predictable billing even if our requests spike occasionally.",
+    reason:
+      "Resists variable billing due to predictability requirements.",
+    tacticId: "cost-pushback",
+    likelihood: "unlikely",
+    childrenIds: ["n5-str-contrast", "n5-str-walk"],
+  },
+  {
+    id: "n4-tm-board",
+    parentId: "n3-timing-mirror",
+    level: 4,
+    speaker: "them",
+    label: "Confirm board review is the blocker",
+    line: "Yeah, it is really the board lock-in. Once they approve the Q2 operating plan on the 18th, I will know exact headcount and vendor headroom.",
+    reason:
+      "Clarifies that the stall is driven by a specific internal calendar milestone.",
+    tacticId: "authority-defer",
+    likelihood: "likely",
+    childrenIds: ["n5-tmb-concession", "n5-tmb-trial"],
+  },
+  {
+    id: "n4-tm-budget",
+    parentId: "n3-timing-mirror",
+    level: 4,
+    speaker: "them",
+    label: "Reveal rate itself needs justification",
+    line: "Actually, it is both—the board review is part of it, and I also have not seen enough breakdown on why the rate needs to rise 15% all at once.",
+    reason:
+      "Uncovers hidden skepticism about the size of the increase.",
+    tacticId: "cost-pushback",
+    likelihood: "unlikely",
+    childrenIds: ["n5-tmu-evidence", "n5-tmu-contrast"],
+  },
+  {
+    id: "n4-te-bridge",
+    parentId: "n3-timing-evidence",
+    level: 4,
+    speaker: "them",
+    label: "Ask for short bridge at old rate",
+    line: "I do not want to lose priority coverage before the board meeting. Could we sign a 30-day bridge at $6,000 and auto-convert to $6,900 on May 1 if we both confirm?",
+    reason:
+      "Seeks temporary protection while signaling willingness to step up next month.",
+    tacticId: "conditional-interest",
+    likelihood: "likely",
+    childrenIds: ["n5-teb-trial", "n5-teb-concession"],
+  },
+  {
+    id: "n4-te-pause",
+    parentId: "n3-timing-evidence",
+    level: 4,
+    speaker: "them",
+    label: "Accept slower turnaround temporarily",
+    line: "If capacity is tight, we might just pause retainer coverage for a month and bring you back once Q2 settles down.",
+    reason:
+      "Tests whether you will blink if they threaten a temporary pause.",
+    tacticId: "timing-stall",
+    likelihood: "unlikely",
+    childrenIds: ["n5-tep-reframe", "n5-tep-walk"],
+  },
+
+  // =========================================================================
+  // LEVEL 5 (Me - 24 Leaf Closing / Next-Step Moves, 2 per Level 4 Branch)
+  // =========================================================================
+  {
+    id: "n5-crp-evidence",
+    parentId: "n4-cr-proof",
+    level: 5,
+    speaker: "me",
+    label: "Send 1-page ROI brief today",
+    line: "Deal—I will send a half-page summary by 3 PM showing the three release bottlenecks we eliminated and the 18 hours/month saved so you can forward it straight to Finance.",
+    reason:
+      "Gives your champion crisp proof they can share without extra work.",
+    tacticId: "evidence",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-crp-trial",
+    parentId: "n4-cr-proof",
+    level: 5,
+    speaker: "me",
+    label: "Lock Thursday check-in after CFO review",
+    line: "Once I send those numbers over today, can we put 15 minutes on Thursday at 10 AM to confirm Finance sign-off and lock in the Q2 schedule?",
+    reason:
+      "Turns verbal openness into a concrete, low-friction next commitment.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-crf-concession",
+    parentId: "n4-cr-finance",
+    level: 5,
+    speaker: "me",
+    label: "Phase 5% now, 10% in Q3",
+    line: "To work within Finance's 5% Q2 cap, we can step to $6,300 for Q2 and move to $6,900 in Q3 if we sign the two-quarter renewal this week.",
+    reason:
+      "Respects their internal rule in exchange for multi-quarter commitment.",
+    tacticId: "small-concession",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-crf-contrast",
+    parentId: "n4-cr-finance",
+    level: 5,
+    speaker: "me",
+    label: "Keep 5% bump with 1-sprint scope trim",
+    line: "If 5% ($6,300) is the firm Q2 limit, we can hit that exact number by trimming monthly QA shadowing while keeping your core release SLA intact.",
+    reason:
+      "Meets the policy cap cleanly by adjusting deliverables rather than discounting your rate.",
+    tacticId: "contrast-frame",
+    likelihood: "unlikely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-ccf-concession",
+    parentId: "n4-cc-full",
+    level: 5,
+    speaker: "me",
+    label: "Approve monthly billing on 90-day term",
+    line: "Monthly billing works for me if we commit to the full 90-day Q2 term—that keeps your cash flow smooth while protecting the 48-hour SLA for your May launch.",
+    reason:
+      "Grants a low-cost payment concession in exchange for a firm quarterly commitment.",
+    tacticId: "small-concession",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-ccf-trial",
+    parentId: "n4-cc-full",
+    level: 5,
+    speaker: "me",
+    label: "Confirm draft SOW for signature",
+    line: "Great—if I send the updated 90-day SOW with monthly invoicing at $6,900 this afternoon, can we get it signed before Friday's sprint kickoff?",
+    reason:
+      "Tests readiness to close while momentum and mutual fit are clear.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-ccl-reframe",
+    parentId: "n4-cc-lean",
+    level: 5,
+    speaker: "me",
+    label: "Compare $900 delta to contractor cost",
+    line: "Think of the $900 difference as insurance for May: bringing in a backup contractor mid-launch would cost three times that plus onboarding time.",
+    reason:
+      "Contrasts the small retainer gap against the far higher cost of a launch slip.",
+    tacticId: "reframe",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-ccl-walk",
+    parentId: "n4-cc-lean",
+    level: 5,
+    speaker: "me",
+    label: "Hold boundary on minimum viable scope",
+    line: "I completely understand if $6,000 is the firm ceiling right now. Below $6,900 I cannot hold full SLA capacity, so if the lean tier does not fit, it may be better to revisit in Q3.",
+    reason:
+      "Protects your floor calmly without pressuring or undercutting your work.",
+    tacticId: "walk-away",
+    likelihood: "unlikely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-sae-concession",
+    parentId: "n4-sa-exec",
+    level: 5,
+    speaker: "me",
+    label: "Pre-tag 1 backup item to auto-swap",
+    line: "Let's remove that friction: at Monday planning we tag one low-urgency item as our automatic swap candidate, so if the CEO pings on Thursday I switch immediately without a meeting.",
+    reason:
+      "Solves their exact operational worry with a zero-overhead process tweak.",
+    tacticId: "small-concession",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-sae-trial",
+    parentId: "n4-sa-exec",
+    level: 5,
+    speaker: "me",
+    label: "Test auto-swap rule for 30 days",
+    line: "How about we run that pre-tagged swap rule for the first 30 days of the $6,900 retainer and review how smooth it felt at our monthly check-in?",
+    reason:
+      "Makes the new boundary feel safe and reversible via a 30-day check.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-sav-trial",
+    parentId: "n4-sa-volume",
+    level: 5,
+    speaker: "me",
+    label: "Accept 3-hour buffer and close terms",
+    line: "A 3-hour monthly buffer for quick executive asks plus the swap rule on larger items is very fair. Shall we lock that into the $6,900 renewal today?",
+    reason:
+      "Accepts a bounded buffer that preserves goodwill and closes the negotiation.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-sav-concession",
+    parentId: "n4-sa-volume",
+    level: 5,
+    speaker: "me",
+    label: "Log buffer usage in weekly digest",
+    line: "I will include a one-line tally of those buffer hours in my Friday update so neither of us has to guess where capacity stands.",
+    reason:
+      "Prevents silent buffer creep with lightweight visibility.",
+    tacticId: "small-concession",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-stc-trial",
+    parentId: "n4-st-cap",
+    level: 5,
+    speaker: "me",
+    label: "Lock 4-hour cap + overflow rate",
+    line: "Four hours of ad-hoc work included plus pre-approved overflow at $175/hour keeps the architecture review intact. Ready for me to write that up?",
+    reason:
+      "Formalizes their own fair counterproposal into a clear agreement.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-stc-evidence",
+    parentId: "n4-st-cap",
+    level: 5,
+    speaker: "me",
+    label: "Add 75% alert so bills never surprise",
+    line: "And to make sure Finance never gets a surprise invoice, I will flag you as soon as ad-hoc requests hit 3 of those 4 hours—which only happened twice in six months.",
+    reason:
+      "Uses historical frequency and an early warning to remove billing anxiety.",
+    tacticId: "evidence",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-str-contrast",
+    parentId: "n4-st-risk",
+    level: 5,
+    speaker: "me",
+    label: "Offer fixed-price $7,400 unlimited-minor tier",
+    line: "If predictable billing matters most to Finance, we can do a flat $7,400/month all-in tier with an 8-hour ad-hoc cushion—or stay at $6,900 with the 4-hour cap.",
+    reason:
+      "Gives Finance the predictability they want at a price that covers the added load.",
+    tacticId: "contrast-frame",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-str-walk",
+    parentId: "n4-st-risk",
+    level: 5,
+    speaker: "me",
+    label: "Decline uncapped work at base rate",
+    line: "I cannot offer uncapped ad-hoc hours inside a $6,900 flat fee without risking delivery quality for your core roadmap. If we need fixed billing, it has to be scoped to the core deliverables.",
+    reason:
+      "Draws a firm, professional boundary against open-ended liability.",
+    tacticId: "walk-away",
+    likelihood: "unlikely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-tmb-concession",
+    parentId: "n4-tm-board",
+    level: 5,
+    speaker: "me",
+    label: "Hold Q2 slot until the 19th",
+    line: "That makes total sense. Let's hold your priority Q2 slot through April 19 at the $6,900 terms, and schedule a 10-minute call the morning after your board review to finalize.",
+    reason:
+      "Accommodates their exact board date while replacing an open-ended stall with a firm hold.",
+    tacticId: "small-concession",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-tmb-trial",
+    parentId: "n4-tm-board",
+    level: 5,
+    speaker: "me",
+    label: "Pre-approve draft SOW pending board yes",
+    line: "Can we align on the draft SOW language this week so the moment the board signs off on the 18th, you can execute without another week of redlines?",
+    reason:
+      "Separates terms alignment from final board approval to save a week later.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-tmu-evidence",
+    parentId: "n4-tm-budget",
+    level: 5,
+    speaker: "me",
+    label: "Break down 2-year rate freeze + added SLA",
+    line: "Fair question—our rate has been flat for two years while my scope expanded to cover on-call release support. The $900 reset reflects both market adjustment and the 48-hour SLA.",
+    reason:
+      "Grounds the 15% figure in two years of flat pricing plus upgraded service.",
+    tacticId: "evidence",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-tmu-contrast",
+    parentId: "n4-tm-budget",
+    level: 5,
+    speaker: "me",
+    label: "Offer 6-month lock to soften reset",
+    line: "If a single step feels steep, we can lock the $6,900 rate for two full quarters—or stay at $6,300 for core advisory only without release SLA.",
+    reason:
+      "Pairs rate transparency with two concrete ways to manage budget impact.",
+    tacticId: "contrast-frame",
+    likelihood: "unlikely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-teb-trial",
+    parentId: "n4-te-bridge",
+    level: 5,
+    speaker: "me",
+    label: "Accept 30-day bridge with May 1 step-up",
+    line: "A 30-day bridge at $6,000 that automatically steps to $6,900 on May 1—with a simple opt-out by April 24—works cleanly. Shall I send that over?",
+    reason:
+      "Locks in a clear default transition date so the bridge does not become a permanent delay.",
+    tacticId: "trial-close",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-teb-concession",
+    parentId: "n4-te-bridge",
+    level: 5,
+    speaker: "me",
+    label: "Include board prep check in bridge",
+    line: "During that 30-day bridge, I will also pull together a two-slide ops velocity summary you can drop straight into your board deck.",
+    reason:
+      "Helps your counterpart win internally while keeping the May 1 rate reset intact.",
+    tacticId: "small-concession",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-tep-reframe",
+    parentId: "n4-te-pause",
+    level: 5,
+    speaker: "me",
+    label: "Highlight handoff cost of pausing",
+    line: "You are always free to pause, of course—just keep in mind that ramping back up after a gap usually takes two weeks of re-discovery right before your May launch.",
+    reason:
+      "Reminds them of the practical switching cost without being pushy.",
+    tacticId: "reframe",
+    likelihood: "likely",
+    childrenIds: [],
+  },
+  {
+    id: "n5-tep-walk",
+    parentId: "n4-te-pause",
+    level: 5,
+    speaker: "me",
+    label: "Part amicably and offer Q3 check-in",
+    line: "If pausing is the right call for your team right now, I respect that. Let's wrap our current sprint cleanly this Friday, and I will check back in when Q3 planning opens.",
+    reason:
+      "Preserves the relationship and your reputation by exiting gracefully.",
+    tacticId: "walk-away",
+    likelihood: "unlikely",
+    childrenIds: [],
+  },
+];
+
+const SAMPLE_NODE_MAP: Record<string, DialogueNode> = SAMPLE_NODES.reduce(
+  (acc, node) => {
+    acc[node.id] = node;
+    return acc;
+  },
+  {} as Record<string, DialogueNode>
+);
+
+export const SAMPLE_SCENARIO_PLAN: ConversationPlan = {
+  id: "sample-retainer-renewal",
+  schemaVersion: 1,
+  createdAt: "2026-01-15T09:00:00.000Z",
+  updatedAt: "2026-01-15T09:00:00.000Z",
+  isSample: true,
+  setup: {
+    title: "Annual Retainer Renewal — Scope & Rate Reset",
+    goal: "Renew the quarterly product-ops retainer at $6,900/month (+15%) with a clear boundary on ad-hoc side requests.",
+    counterpart: "VP of Operations (existing client for 18 months)",
+    context:
+      "You have led release coordination and architecture reviews for 18 months at a flat $6,000/month. Unscheduled ad-hoc asks grew 35% last quarter, and a major product launch lands in May.",
+    tone: "firm",
+    stakes: "high",
+    stakesNote:
+      "Represents ~35% of Q2 consulting revenue; underpricing locks in unsustainable hours.",
+    objections: [
+      {
+        id: "obj-1",
+        text: "Finance tightened Q2 vendor budgets and wants monthly spend kept flat at $6,000.",
+        patternHint: "cost-pushback",
+      },
+      {
+        id: "obj-2",
+        text: "Leadership relies on quick mid-sprint ad-hoc requests and dislikes hard scope walls.",
+        patternHint: "scope-stretch",
+      },
+      {
+        id: "obj-3",
+        text: "They want to defer any rate change until after next month's board review.",
+        patternHint: "timing-stall",
+      },
+    ],
+  },
+  tree: {
+    rootId: "n1",
+    nodes: SAMPLE_NODE_MAP,
+  },
+  rehearsalHistory: [],
+};
