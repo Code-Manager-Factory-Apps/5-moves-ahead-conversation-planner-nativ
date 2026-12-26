@@ -12,7 +12,7 @@ export type StakesLevel = "low" | "medium" | "high";
 
 export type SpeakerRole = "me" | "them";
 
-export type BranchLikelihood = "likely" | "unlikely";
+export type BranchLikelihood = "likely" | "neutral" | "unlikely";
 
 export type PersuasionTacticId =
   | "anchor"
