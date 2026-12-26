@@ -1,0 +1,9 @@
+import type { ReactNode } from "react";
+
+type View = "plans" | "setup" | "workspace";
+interface Props { children: ReactNode; activeView: View; onNavigate: (view: View) => void; }
+const links: { id: View; label: string; icon: string }[] = [{ id: "plans", label: "Plans", icon: "▤" }, { id: "workspace", label: "Workspace", icon: "⌘" }, { id: "setup", label: "New plan", icon: "＋" }];
+
+export function AppShell({ children, activeView, onNavigate }: Props) {
+  return <div className="app-frame"><aside className="sidebar"><div className="brand"><div className="brand-mark"><span>5</span><i /></div><div><strong>Five Moves</strong><small>CONVERSATION PLANNER</small></div></div><div className="side-label">YOUR WORKSPACE</div><nav className="side-nav" aria-label="Main navigation">{links.map((link) => <button key={link.id} className={`nav-item ${activeView === link.id ? "active" : ""}`} onClick={() => onNavigate(link.id)}><span className="nav-icon">{link.icon}</span>{link.label}{activeView === link.id && <span className="nav-indicator" />}</button>)}</nav><div className="sidebar-bottom"><div className="privacy-mark">◈</div><p><strong>Private by design</strong><br />Your plans stay on this device.</p><div className="build-note">BUILT FOR THE CONVERSATION AHEAD</div></div></aside><main className="main-area"><header className="topbar"><div className="breadcrumb"><span>Workspace</span><b>/</b><strong>{activeView === "setup" ? "New plan" : activeView === "workspace" ? "Plan workspace" : "Your plans"}</strong></div><div className="topbar-status"><span className="status-dot" /> Saved on this device</div></header><div className="content-wrap">{children}</div></main><nav className="mobile-nav" aria-label="Main navigation">{links.map((link) => <button key={link.id} className={activeView === link.id ? "selected" : ""} onClick={() => onNavigate(link.id)}><span>{link.icon}</span><small>{link.label}</small></button>)}</nav></div>;
+}
