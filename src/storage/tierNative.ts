@@ -27,10 +27,7 @@ export interface NativeAdapterOptions {
 
 export function isTauriRuntime(): boolean {
   return (
-    typeof globalThis !== "undefined" &&
-    typeof (globalThis as Record<string, unknown>).window === "object" &&
-    (globalThis as { window?: Record<string, unknown> }).window !== null &&
-    "__TAURI_INTERNALS__" in ((globalThis as { window?: Record<string, unknown> }).window ?? {})
+    typeof window === "object" && window !== null && "__TAURI_INTERNALS__" in window
   );
 }
 

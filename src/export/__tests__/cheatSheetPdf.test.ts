@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { SAMPLE_SCENARIO_PLAN } from "../../domain/sampleScenario.ts";
 import type { ConversationPlan } from "../../domain/types.ts";
 import {
